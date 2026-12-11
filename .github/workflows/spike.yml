@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-latest
@@ -43,6 +46,15 @@ jobs:
           mkdir -p out
           ditto -c -k --keepParent Spike/R50Spike.swiftpm out/R50Spike.swiftpm.zip
           ditto -c -k --keepParent build/R50SpikeBG.swiftpm out/R50SpikeBG.swiftpm.zip
+
+      - name: Publish to public release "spike-latest" (downloadable without signing in)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view spike-latest >/dev/null 2>&1 ||             gh release create spike-latest --prerelease --title "Spike app (latest CI build)" --notes "pending"
+          gh release upload spike-latest out/R50Spike.swiftpm.zip out/R50SpikeBG.swiftpm.zip --clobber
+          gh release edit spike-latest --notes "Throwaway hardware spike. Built and compiled by CI from commit ${GITHUB_SHA}. Install: see docs/build-and-install.md"
 
       - uses: actions/upload-artifact@v4
         with:
