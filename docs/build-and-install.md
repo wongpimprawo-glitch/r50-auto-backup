@@ -1,5 +1,8 @@
 # Build และติดตั้งแอปทดลองลง iPad (ไม่ต้องใช้ Mac)
 
+> **หมายเหตุ (ธ.ค. 2026):** Swift Playgrounds 4.7 บน iPadOS 27 มีบั๊ก "Prewarm failed / CurrentUser.txt"
+> ซึ่งทำให้เปิดแอปไม่ได้เลย แม้แต่เทมเพลตของ Apple เอง ถ้าเจอบั๊กนี้ ให้ใช้ [การติดตั้งแบบ sideload จาก PC](sideload-install.md) แทน
+
 GitHub Actions จะ build และตรวจโค้ดให้ทุกครั้งที่ push ถ้า build ผ่าน จะได้ไฟล์ `.swiftpm`
 สองไฟล์ให้ดาวน์โหลด
 
