@@ -17,8 +17,8 @@ final class CameraProbe: NSObject, ObservableObject, ICDeviceBrowserDelegate, IC
 
     func start() {
         browser.delegate = self
-        slog("camera-auth", .info, "contents status before request: \(browser.contentsAuthorizationStatus().rawValue)")
-        slog("camera-auth", .info, "control status before request: \(browser.controlAuthorizationStatus().rawValue)")
+        slog("camera-auth", .info, "contents status before request: \(browser.contentsAuthorizationStatus.rawValue)")
+        slog("camera-auth", .info, "control status before request: \(browser.controlAuthorizationStatus.rawValue)")
 
         browser.requestContentsAuthorization { status in
             slog("camera-auth", .info, "contents authorization = \(status.rawValue)")
@@ -27,8 +27,8 @@ final class CameraProbe: NSObject, ObservableObject, ICDeviceBrowserDelegate, IC
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
-            let contents = self.browser.contentsAuthorizationStatus()
-            let control = self.browser.controlAuthorizationStatus()
+            let contents = self.browser.contentsAuthorizationStatus
+            let control = self.browser.controlAuthorizationStatus
             if contents == .notDetermined || control == .notDetermined {
                 slog("camera-auth", .fail, "still notDetermined after 10 s (contents=\(contents.rawValue), control=\(control.rawValue))")
             }
