@@ -47,19 +47,39 @@ jobs:
           ditto -c -k --keepParent Spike/R50Spike.swiftpm out/R50Spike.swiftpm.zip
           ditto -c -k --keepParent build/R50SpikeBG.swiftpm out/R50SpikeBG.swiftpm.zip
 
+      - name: Build unsigned IPAs (for sideloading with Sideloadly/AltStore)
+        run: |
+          build_ipa() {
+            dir="$1"; scheme="$2"
+            ( cd "$dir" && xcodebuild -scheme "$scheme" -destination 'generic/platform=iOS' -configuration Release                 -derivedDataPath "$GITHUB_WORKSPACE/dd-$scheme"                 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1                 | tee "$GITHUB_WORKSPACE/build-ipa-$scheme.log" | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true )
+            grep -q "\*\* BUILD SUCCEEDED \*\*" "build-ipa-$scheme.log"
+            app=$(find "dd-$scheme/Build/Products" -type d -name "$scheme.app" | head -1)
+            test -n "$app"
+            rm -rf ipa-tmp && mkdir -p ipa-tmp/Payload && cp -R "$app" ipa-tmp/Payload/
+            (cd ipa-tmp && zip -qry "$GITHUB_WORKSPACE/out/$scheme.ipa" Payload)
+            echo "$scheme.app Info.plist:"
+            /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist"
+            /usr/libexec/PlistBuddy -c 'Print :BGTaskSchedulerPermittedIdentifiers' "$app/Info.plist" || echo "(no BGTaskSchedulerPermittedIdentifiers)"
+          }
+          build_ipa Spike/R50Spike.swiftpm R50Spike
+          build_ipa build/R50SpikeBG.swiftpm R50SpikeBG
+          ls -l out
+
       - name: Publish to public release "spike-latest" (downloadable without signing in)
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view spike-latest >/dev/null 2>&1 ||             gh release create spike-latest --prerelease --title "Spike app (latest CI build)" --notes "pending"
-          gh release upload spike-latest out/R50Spike.swiftpm.zip out/R50SpikeBG.swiftpm.zip --clobber
+          gh release upload spike-latest out/R50Spike.swiftpm.zip out/R50SpikeBG.swiftpm.zip out/R50Spike.ipa out/R50SpikeBG.ipa --clobber
           gh release edit spike-latest --notes "Throwaway hardware spike. Built and compiled by CI from commit ${GITHUB_SHA}. Install: see docs/build-and-install.md"
 
       - uses: actions/upload-artifact@v4
         with:
           name: spike-packages
-          path: out/*.zip
+          path: |
+            out/*.zip
+            out/*.ipa
           retention-days: 30
 
       - uses: actions/upload-artifact@v4
