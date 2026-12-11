@@ -94,7 +94,7 @@ struct ContentView: View {
     }
 
     private func saveReport() {
-        guard let dest = folders.destination else { return }
+        guard let dest = writableDestination("report") else { return }
         do {
             let dir = try spikeTestDirectory(in: dest)
             let url = dir.appendingPathComponent("spike-report-\(fileStamp()).txt")

@@ -14,6 +14,7 @@ final class CameraProbe: NSObject, ObservableObject, ICDeviceBrowserDelegate, IC
     private let browser = ICDeviceBrowser()
     private var camera: ICCameraDevice?
     private var started = false
+    private let pendingRead = LockedBox<ReadOnce?>(nil)
 
     func start() {
         browser.delegate = self
@@ -26,11 +27,11 @@ final class CameraProbe: NSObject, ObservableObject, ICDeviceBrowserDelegate, IC
                 slog("camera-auth", .info, "control authorization = \(status.rawValue)")
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
             let contents = self.browser.contentsAuthorizationStatus
             let control = self.browser.controlAuthorizationStatus
             if contents == .notDetermined || control == .notDetermined {
-                slog("camera-auth", .fail, "still notDetermined after 10 s (contents=\(contents.rawValue), control=\(control.rawValue))")
+                slog("camera-auth", .info, "still notDetermined after 30 s (contents=\(contents.rawValue), control=\(control.rawValue)) — if NO permission prompt appeared, this matches the iOS 26.1 bug FB20415228; if a prompt is waiting, answer it")
             }
         }
 
@@ -55,6 +56,10 @@ final class CameraProbe: NSObject, ObservableObject, ICDeviceBrowserDelegate, IC
         }
         let name = file.name ?? "?"
         let size = file.fileSize
+        if size <= 0 {
+            slog("camera-read", .fail, "\(name): camera reports fileSize \(size); nothing to read")
+            return
+        }
         await MainActor.run { self.busy = true }
         setStatus("reading \(name)…")
         let start = Date()
@@ -65,16 +70,23 @@ final class CameraProbe: NSObject, ObservableObject, ICDeviceBrowserDelegate, IC
             while offset < size {
                 let length = min(chunk, size - offset)
                 let data: Data = try await withCheckedThrowingContinuation { continuation in
+                    let once = ReadOnce(continuation)
+                    self.pendingRead.set(once)
+                    // ImageCaptureCore may never call back after a disconnect; don't wait forever.
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 30) {
+                        once.fail(ProbeError("no response from camera for 30 s"))
+                    }
                     file.requestReadData(atOffset: offset, length: length) { data, error in
                         if let error {
-                            continuation.resume(throwing: error)
+                            once.fail(error)
                         } else if let data {
-                            continuation.resume(returning: data)
+                            once.succeed(data)
                         } else {
-                            continuation.resume(throwing: ProbeError("no data and no error"))
+                            once.fail(ProbeError("no data and no error"))
                         }
                     }
                 }
+                pendingRead.set(nil)
                 if data.isEmpty { throw ProbeError("empty read at offset \(offset)") }
                 hasher.update(data: data)
                 offset += off_t(data.count)
@@ -87,6 +99,7 @@ final class CameraProbe: NSObject, ObservableObject, ICDeviceBrowserDelegate, IC
                  "\(name) \(offset) of \(size) B in \(String(format: "%.1f", seconds)) s (\(String(format: "%.1f", rate)) MB/s)")
             slog("sha256-full", .info, "\(name) via camera: \(hex)")
         } catch {
+            pendingRead.set(nil)
             slog("camera-read", .fail, "\(name): \(describe(error)) after \(offset) bytes")
         }
         await MainActor.run { self.busy = false }
@@ -113,6 +126,7 @@ final class CameraProbe: NSObject, ObservableObject, ICDeviceBrowserDelegate, IC
 
     func deviceBrowser(_ browser: ICDeviceBrowser, didRemove device: ICDevice, moreGoing: Bool) {
         slog("camera", .info, "disconnected (browser): \(device.name ?? "?")")
+        pendingRead.get()?.fail(ProbeError("camera disconnected"))
         if device === camera {
             camera = nil
             DispatchQueue.main.async { self.files = [] }
@@ -124,6 +138,7 @@ final class CameraProbe: NSObject, ObservableObject, ICDeviceBrowserDelegate, IC
 
     func didRemove(_ device: ICDevice) {
         slog("camera", .info, "disconnected (device)")
+        pendingRead.get()?.fail(ProbeError("camera disconnected"))
     }
 
     func device(_ device: ICDevice, didOpenSessionWithError error: Error?) {
@@ -194,5 +209,27 @@ struct CameraProbeSection: View {
             .disabled(probe.files.isEmpty || probe.busy)
             LabeledContent("Status", value: probe.status)
         }
+    }
+}
+
+/// Resumes a read continuation exactly once, whichever comes first: the camera's callback,
+/// a disconnect, or the timeout.
+final class ReadOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Data, Error>?
+
+    init(_ continuation: CheckedContinuation<Data, Error>) {
+        self.continuation = continuation
+    }
+
+    func succeed(_ data: Data) { take()?.resume(returning: data) }
+    func fail(_ error: Error) { take()?.resume(throwing: error) }
+
+    private func take() -> CheckedContinuation<Data, Error>? {
+        lock.lock()
+        defer { lock.unlock() }
+        let c = continuation
+        continuation = nil
+        return c
     }
 }

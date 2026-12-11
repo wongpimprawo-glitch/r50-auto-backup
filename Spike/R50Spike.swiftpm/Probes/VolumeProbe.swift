@@ -83,7 +83,7 @@ struct VolumeProbeSection: View {
 
     private func runDatesTest() {
         let log = SpikeLog.shared
-        guard let dest = folders.destination else { return }
+        guard let dest = writableDestination("dates") else { return }
         // 2024-01-02 03:04:05 UTC
         let target = Date(timeIntervalSince1970: 1_704_164_645)
         do {
