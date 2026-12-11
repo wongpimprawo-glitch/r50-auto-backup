@@ -8,3 +8,5 @@ Status: **Phase 1 — hardware spike.** Nothing here is the finished app yet.
 - [Feasibility report](docs/feasibility-report.md)
 - [Design](docs/superpowers/specs/2026-12-12-r50-auto-backup-design.md)
 - [Phase 1 plan](docs/superpowers/plans/2026-12-12-phase1-hardware-spike.md)
+- [Install on iPad](docs/build-and-install.md)
+- [Spike test procedure](docs/spike-test-procedure.md)
