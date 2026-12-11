@@ -1,0 +1,6 @@
+.superpowers/
+build/
+.DS_Store
+*.xcuserstate
+xcuserdata/
+DerivedData/
