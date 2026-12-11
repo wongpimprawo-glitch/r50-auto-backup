@@ -6,12 +6,18 @@ on:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      - name: Xcode version
-        run: xcodebuild -version
+      - name: Select newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i ios
 
       - name: Make BG variant
         run: bash scripts/make-bg-variant.sh Spike/R50Spike.swiftpm build/R50SpikeBG.swiftpm
