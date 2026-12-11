@@ -1,0 +1,52 @@
+name: spike
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Make BG variant
+        run: bash scripts/make-bg-variant.sh Spike/R50Spike.swiftpm build/R50SpikeBG.swiftpm
+
+      - name: Build R50Spike (iOS Simulator)
+        working-directory: Spike/R50Spike.swiftpm
+        run: |
+          set -o pipefail
+          xcodebuild -list || true
+          xcodebuild -scheme R50Spike -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 | tee ../../build-main.log | grep -E "error:|warning:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "\*\* BUILD SUCCEEDED \*\*" ../../build-main.log
+
+      - name: Build R50SpikeBG (iOS Simulator)
+        working-directory: build/R50SpikeBG.swiftpm
+        run: |
+          set -o pipefail
+          xcodebuild -list || true
+          xcodebuild -scheme R50SpikeBG -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 | tee ../../build-bg.log | grep -E "error:|warning:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "\*\* BUILD SUCCEEDED \*\*" ../../build-bg.log
+
+      - name: Package for Swift Playgrounds
+        run: |
+          mkdir -p out
+          ditto -c -k --keepParent Spike/R50Spike.swiftpm out/R50Spike.swiftpm.zip
+          ditto -c -k --keepParent build/R50SpikeBG.swiftpm out/R50SpikeBG.swiftpm.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spike-packages
+          path: out/*.zip
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-logs
+          path: build-*.log
+          retention-days: 7
